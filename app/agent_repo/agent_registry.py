@@ -6,12 +6,23 @@ To add a new agent:
   3. Add an entry to AGENT_REGISTRY
 """
 
-from google.adk.agents import LlmAgent
+from google.adk.agents import BaseAgent
 
 from app.agent_repo.greeting_agent import greeting_agent
+from app.agent_repo.summarizer_agent import summarizer_agent
 
 
 AGENT_REGISTRY: dict[str, dict] = {
+    "summarizer_agent": {
+        "agent": summarizer_agent,
+        "label": "Summarizer Team",
+        "description": "Research and summarization followed by an external A2A quality review.",
+        "icon": "📝",
+        "supports_uploads": True,
+        "has_artifacts": True,
+        "has_memory": True,
+        "has_rag": True,
+    },
     "greeting_agent": {
         "agent": greeting_agent,
         "label": "Welcome",
@@ -21,7 +32,7 @@ AGENT_REGISTRY: dict[str, dict] = {
 }
 
 
-def get_agent(agent_id: str) -> LlmAgent:
+def get_agent(agent_id: str) -> BaseAgent:
     """Look up an agent by ID. Raises KeyError if not found."""
     entry = AGENT_REGISTRY[agent_id]
     return entry["agent"]
@@ -40,6 +51,10 @@ def list_agents() -> list[dict]:
             "label": meta["label"],
             "description": meta["description"],
             "icon": meta["icon"],
+            "supports_uploads": meta.get("supports_uploads", False),
+            "has_artifacts": meta.get("has_artifacts", False),
+            "has_memory": meta.get("has_memory", False),
+            "has_rag": meta.get("has_rag", False),
         }
         for agent_id, meta in AGENT_REGISTRY.items()
     ]

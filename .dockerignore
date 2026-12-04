@@ -44,3 +44,6 @@ build/
 deploy/
 docker-compose*.yml
 .dockerignore
+
+# Keep the sample RAG corpus in the application image.
+!app/knowledge/*.md

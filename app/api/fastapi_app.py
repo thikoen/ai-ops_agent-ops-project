@@ -11,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from app.api.v1.agent_router import agent_router
 from app.api.v1.ws_router import ws_router
 from app.telemetry import configure_telemetry
+from app.agent_repo.summarizer_agent.mcp_tools import literature_tools
 
 logger = structlog.get_logger(__name__)
 
@@ -19,8 +20,11 @@ logger = structlog.get_logger(__name__)
 async def lifespan(app: FastAPI):
     """Application lifespan – startup / shutdown hooks."""
     logger.info("FastAPI application starting")
-    yield
-    logger.info("FastAPI application shutting down")
+    try:
+        yield
+    finally:
+        await literature_tools.close()
+        logger.info("FastAPI application shutting down")
 
 
 def create_app() -> FastAPI:

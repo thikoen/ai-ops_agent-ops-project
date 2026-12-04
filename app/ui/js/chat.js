@@ -38,6 +38,9 @@ let currentAgentBubble = null;
 let selectedAgentId = null;
 let agents = [];
 let pendingFiles = [];  // { name, size, base64, mime }
+let readingFiles = false;
+const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+const MAX_UPLOAD_FILES = 3;
 let isFirstConnect = true;
 let reconnectAttempts = 0;
 let pendingAgentSwitch = false;  // true when the user explicitly requested a switch
@@ -87,11 +90,14 @@ function highlightAgent(agentId) {
   for (const li of agentListEl.children) {
     li.classList.toggle("active", li.dataset.agentId === agentId);
   }
-  // Show file upload only for the summarizer agent
-  uploadBtn.style.display = (agentId === "summarizer_agent") ? "" : "none";
+  var agentMeta = agents.find(function (a) { return a.id === agentId; });
+  uploadBtn.style.display = (agentMeta && agentMeta.supports_uploads) ? "" : "none";
+  if (!agentMeta || !agentMeta.supports_uploads) clearPendingFiles();
+  userInput.placeholder = agentMeta && agentMeta.supports_uploads
+    ? "Text einfügen oder TXT, Markdown, PDF anhängen …"
+    : "Type your message...";
 
   // Show / hide Artifacts tab based on agent capabilities
-  var agentMeta = agents.find(function (a) { return a.id === agentId; });
   if (agentMeta && agentMeta.has_artifacts) {
     artifactsTabBtn.style.display = "";
   } else {
@@ -308,6 +314,7 @@ async function deleteRagFile(fileName) {
 }
 
 function selectAgent(agentId) {
+  if (readingFiles || userInput.disabled) return;
   if (agentId === selectedAgentId) return;
   if (!ws || ws.readyState !== WebSocket.OPEN) return;
 
@@ -338,6 +345,12 @@ function connect() {
   };
 
   ws.onclose = function () {
+    if (typingEl.classList.contains("visible")) {
+      appendMessage("error", "System", "Verbindung unterbrochen. Bitte sende deine Nachricht nach dem Wiederverbinden erneut.");
+    }
+    typingEl.classList.remove("visible");
+    currentAgentBubble = null;
+    userInput.disabled = false;
     statusDot.classList.remove("connected");
     sendBtn.disabled = true;
 
@@ -430,8 +443,9 @@ function handleServerMessage(data) {
   // partial or final – stream into the agent bubble
   typingEl.classList.remove("visible");
 
-  if (!currentAgentBubble) {
+  if (!currentAgentBubble || currentAgentBubble.dataset.author !== data.author) {
     currentAgentBubble = appendMessage("agent", friendlyAgentName(data.author), data.content, data.author);
+    currentAgentBubble.dataset.author = data.author;
   } else {
     var contentNode = currentAgentBubble.querySelector(".content");
     contentNode.innerHTML = renderMarkdown(data.content);
@@ -443,6 +457,7 @@ function handleServerMessage(data) {
 // ── Send user message ───────────────────────────────────────
 
 function sendMessage() {
+  if (readingFiles || userInput.disabled) return;
   var text = userInput.value.trim();
   var hasFiles = pendingFiles.length > 0;
   if ((!text && !hasFiles) || !ws || ws.readyState !== WebSocket.OPEN) return;
@@ -542,23 +557,45 @@ userInput.addEventListener("keydown", function (e) {
 });
 // ── File upload handling ───────────────────────────────────────
 
-fileInput.addEventListener("change", function () {
+fileInput.addEventListener("change", async function () {
   var files = Array.from(fileInput.files);
   fileInput.value = "";  // reset so same file can be re-selected
-  files.forEach(function (file) {
-    var reader = new FileReader();
-    reader.onload = function () {
-      var base64 = reader.result.split(",")[1]; // strip data:...;base64,
-      pendingFiles.push({
-        name: file.name,
-        size: file.size,
+  if (!files.length || readingFiles) return;
+  var allFiles = pendingFiles.concat(files);
+  if (allFiles.length > MAX_UPLOAD_FILES || allFiles.reduce((sum, f) => sum + f.size, 0) > MAX_UPLOAD_BYTES) {
+    appendMessage("error", "System", "Maximal 3 Dateien mit zusammen 5 MiB anhängen.");
+    return;
+  }
+  if (files.some(f => !/\.(txt|md|pdf)$/i.test(f.name) || f.size === 0)) {
+    appendMessage("error", "System", "Bitte nicht-leere TXT-, Markdown- oder PDF-Dateien auswählen.");
+    return;
+  }
+  if (new Set(allFiles.map(f => f.name.toLowerCase())).size !== allFiles.length) {
+    appendMessage("error", "System", "Bitte Dateien mit unterschiedlichen Namen auswählen.");
+    return;
+  }
+  readingFiles = true;
+  uploadBtn.disabled = true;
+  try {
+    var loaded = await Promise.all(files.map(file => new Promise((resolve, reject) => {
+      var reader = new FileReader();
+      reader.onload = () => resolve({
+        name: file.name, size: file.size,
         mime: file.type || "application/octet-stream",
-        base64: base64
+        base64: reader.result.split(",")[1]
       });
-      renderFilePreview();
-    };
-    reader.readAsDataURL(file);
-  });
+      reader.onerror = () => reject(new Error("Die Datei konnte nicht gelesen werden."));
+      reader.onabort = () => reject(new Error("Datei-Lesen abgebrochen."));
+      reader.readAsDataURL(file);
+    })));
+    pendingFiles.push(...loaded);
+    renderFilePreview();
+  } catch (error) {
+    appendMessage("error", "System", error.message);
+  } finally {
+    readingFiles = false;
+    uploadBtn.disabled = false;
+  }
 });
 
 function renderFilePreview() {
@@ -600,6 +637,7 @@ var modalConfirm  = document.getElementById("modal-confirm");
 var modalCancel   = document.getElementById("modal-cancel");
 
 function requestNewSession() {
+  if (readingFiles || userInput.disabled) return;
   if (!ws || ws.readyState !== WebSocket.OPEN) return;
   confirmModal.classList.add("visible");
 }

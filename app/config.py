@@ -87,6 +87,14 @@ USE_ENTERPRISE: bool = os.getenv(
     "GOOGLE_GENAI_USE_ENTERPRISE", os.getenv("GOOGLE_GENAI_USE_VERTEXAI", "TRUE")
 ).upper() == "TRUE"
 
+# This application uses project-scoped ADC in Vertex mode. ADK's Memory Bank
+# helper otherwise treats GOOGLE_API_KEY (even an AI Studio key saved for the
+# separate HF deployment) as an Express Mode key and drops the project scope.
+# Keep the value in .env for the deployment script; do not expose it to this client.
+if USE_ENTERPRISE and GOOGLE_CLOUD_PROJECT:
+    os.environ.pop("GOOGLE_API_KEY", None)
+    os.environ.pop("GEMINI_API_KEY", None)
+
 
 def publisher_model(model: str, location: str | None = None) -> str:
     """Return the full publisher-model resource name for *model*."""

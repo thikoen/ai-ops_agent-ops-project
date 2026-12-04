@@ -1,0 +1,4 @@
+google-adk==2.16.0
+a2a-sdk[http-server]==0.3.26
+google-genai==2.34.0
+uvicorn>=0.34,<1

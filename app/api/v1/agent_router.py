@@ -59,7 +59,7 @@ async def download_artifact(
 
     if part.text:
         data = part.text.encode("utf-8")
-        mime = "text/plain"
+        mime = "text/markdown" if filename.lower().endswith(".md") else "text/plain"
     elif part.inline_data:
         data = part.inline_data.data
         mime = part.inline_data.mime_type or "application/octet-stream"

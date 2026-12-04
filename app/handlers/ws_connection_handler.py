@@ -1,16 +1,19 @@
 """WebSocket connection handler – manages the lifecycle of chat connections."""
 
-import base64
+import asyncio
 import json
 
 import structlog
 from fastapi import WebSocket, WebSocketDisconnect
 
 from app.config import DEFAULT_AGENT_ID
+from app.agent_repo import AGENT_REGISTRY
+from app.handlers.document_uploads import decode_uploads
 from app.handlers.agent_team_handler import AgentTeamHandler
 from app.handlers.session_handler import session_handler
 
 logger = structlog.get_logger(__name__)
+RESPONSE_TIMEOUT_SECONDS = 90
 
 
 class WebSocketConnectionHandler:
@@ -141,17 +144,14 @@ class WebSocketConnectionHandler:
             await ws.send_json({"type": "error", "author": "system", "content": "Empty message."})
             return
 
-        # Decode base64 file data into bytes for the handler
-        file_parts: list[dict] = []
-        for f in raw_files:
-            try:
-                file_parts.append({
-                    "name": f.get("name", "file"),
-                    "mime": f.get("mime", "application/octet-stream"),
-                    "data": base64.b64decode(f["data"]),
-                })
-            except Exception:
-                logger.warning("Skipping malformed file attachment", name=f.get("name"))
+        try:
+            if raw_files and not AGENT_REGISTRY.get(handler.agent_id, {}).get("supports_uploads"):
+                raise ValueError("Bitte für Datei-Uploads den Summarizer auswählen.")
+            file_parts = decode_uploads(raw_files)
+        except ValueError as exc:
+            await ws.send_json({"type": "error", "author": "system", "content": str(exc)})
+            await ws.send_json({"type": "done"})
+            return
 
         logger.info(
             "User message received",
@@ -160,9 +160,19 @@ class WebSocketConnectionHandler:
             file_count=len(file_parts),
         )
 
-        # Stream agent events back over the WebSocket
-        async for event_data in handler.stream_agent_response(user_message, files=file_parts):
-            await ws.send_json(event_data)
+        # Bound the entire turn so a stalled model cannot leave the UI waiting forever.
+        response_timeout = 210 if handler.agent_id == "summarizer_agent" else RESPONSE_TIMEOUT_SECONDS
+        try:
+            async with asyncio.timeout(response_timeout):
+                async for event_data in handler.stream_agent_response(user_message, files=file_parts):
+                    await ws.send_json(event_data)
+        except TimeoutError:
+            logger.warning("Agent response timed out", connection_id=connection_id)
+            await ws.send_json({
+                "type": "error",
+                "author": "system",
+                "content": f"Keine vollständige Antwort innerhalb von {response_timeout} Sekunden. Bitte versuche es erneut.",
+            })
 
         # Signal that the full response stream is complete
         await ws.send_json({"type": "done"})

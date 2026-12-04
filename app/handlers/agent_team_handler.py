@@ -5,12 +5,13 @@ from collections.abc import AsyncGenerator
 import structlog
 
 from google.adk.runners import Runner
-from google.genai.types import Content, Part
+from google.genai.types import Content
 
 from app import config
 from app.agent_repo import get_agent
 from app.handlers.agent_team_app import create_agent_app
 from app.handlers.session_handler import SessionHandler
+from app.handlers.document_uploads import build_user_content
 from app.context.artifacts.artifact_service_handler import artifact_service_handler
 from app.context.memory.memory_bank_handler import memory_bank_handler
 
@@ -107,38 +108,10 @@ class AgentTeamHandler:
           - ``mime`` (str): MIME type
           - ``data`` (bytes): raw file bytes
 
-        Text-decodable files (text/*, application/json, …) are inlined as
-        text parts so the model can reason over them directly. Binary files
-        are sent as ``inline_data`` parts.
+        Validated TXT/Markdown files become text parts; PDFs become binary
+        parts with their original filenames for the artifact plugin.
         """
-        parts: list[Part] = []
-
-        _TEXT_MIME_PREFIXES = ("text/", "application/json", "application/xml",
-                              "application/javascript", "application/x-yaml")
-
-        if files:
-            for f in files:
-                mime: str = f.get("mime", "application/octet-stream")
-                data: bytes = f["data"]
-                name: str = f.get("name", "file")
-
-                if any(mime.startswith(p) for p in _TEXT_MIME_PREFIXES):
-                    # Decode to string so the LLM can read it directly
-                    try:
-                        decoded = data.decode("utf-8")
-                    except UnicodeDecodeError:
-                        decoded = data.decode("latin-1")
-                    parts.append(Part(text=f"[File: {name}]\n{decoded}"))
-                else:
-                    parts.append(Part(inline_data={"mime_type": mime, "data": data}))
-
-        if text:
-            parts.append(Part(text=text))
-
-        if not parts:
-            parts.append(Part(text=""))
-
-        return Content(parts=parts, role="user")
+        return build_user_content(text, files)
 
     async def _log_session(self) -> None:
         """Fetch the current session and log it in a structured way."""
@@ -240,4 +213,3 @@ class AgentTeamHandler:
             return
 
         await self._log_session()
-    
