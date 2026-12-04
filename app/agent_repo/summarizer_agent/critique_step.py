@@ -10,7 +10,7 @@ import httpx
 from google.adk.agents import BaseAgent
 from google.adk.a2a.agent import RemoteA2aAgent
 from google.adk.a2a.converters.part_converter import convert_genai_part_to_a2a_part
-from google.adk.events import Event
+from google.adk.events import Event, EventActions
 from google.genai.types import Content, Part
 import structlog
 
@@ -97,13 +97,17 @@ class CritiqueStep(BaseAgent):
                         name="external_critic", agent_card=card_url, httpx_client=client,
                         context_builder=lambda *_: (parts, None),
                     )
-                    received = False
+                    review_chunks = []
                     async for event in remote.run_async(ctx):
                         if event.content and any(p.text for p in event.content.parts or []):
-                            received = True
+                            if not event.partial:
+                                review_chunks.extend(p.text for p in event.content.parts or [] if p.text)
                             yield event
-                    if not received:
+                    if not review_chunks:
                         raise RuntimeError("No critique returned")
+                    yield Event(author=self.name, invocation_id=ctx.invocation_id,
+                                actions=EventActions(state_delta={
+                                    "quality_review": "\n".join(review_chunks)}))
         except Exception as exc:
             logger.warning("External critique unavailable", error_type=type(exc).__name__)
             yield Event(author=self.name, invocation_id=ctx.invocation_id,

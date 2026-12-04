@@ -161,7 +161,7 @@ class WebSocketConnectionHandler:
         )
 
         # Bound the entire turn so a stalled model cannot leave the UI waiting forever.
-        response_timeout = 210 if handler.agent_id == "summarizer_agent" else RESPONSE_TIMEOUT_SECONDS
+        response_timeout = 330 if handler.agent_id == "summarizer_agent" else RESPONSE_TIMEOUT_SECONDS
         try:
             async with asyncio.timeout(response_timeout):
                 async for event_data in handler.stream_agent_response(user_message, files=file_parts):

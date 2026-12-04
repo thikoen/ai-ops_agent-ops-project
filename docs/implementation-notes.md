@@ -523,3 +523,9 @@ The Runner receives VertexAiMemoryBankService and GcsArtifactService. The writer
 `search_knowledge` is a custom async tool around Vertex RAG retrieve_contexts. The seed script uploads three explicitly fictional source documents, imports them into the corpus, and records its resource name in local configuration. Retrieved passages retain source references for citations. RAG retrieves document evidence; Memory Bank extracts reusable user context; artifacts persist exact files. These services solve different problems.
 
 Live checks verified GCS Markdown/PDF save, versioning and reload; Memory Bank extraction and retrieval; and retrieval of the Borealis pilot from the seeded corpus. No final assignment requirements are inferred from these exercises.
+
+
+## Current update: four-agent pipeline
+
+This section supersedes the earlier two-role team and draft-export descriptions.
+Three local LlmAgents (research_analyst, summary_writer, final_editor) and one external LlmAgent (external_critic) form a fixed sequence. The researcher owns web/MCP/RAG/memory retrieval, the writer drafts, the external critic evaluates the source packet, and the editor applies supported corrections. Export and explicit memory submission happen only in the editor stage. The A2A adapter stores the current review in quality_review; output_key stores research_brief, summary_draft and final_summary. A before-agent callback clears these fields for each invocation, including a default unavailable-review marker. One revision pass is performed; no claim of independent approval of the revision is made. The team request timeout is 330 seconds to accommodate the four stages.

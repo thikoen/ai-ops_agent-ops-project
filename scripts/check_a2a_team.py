@@ -52,19 +52,22 @@ async def main():
     runner = Runner(agent=summarizer_agent, app_name="a2a_check", session_service=sessions,
                     artifact_service=InMemoryArtifactService())
     authors = []
+    called_tools = []
     try:
-        async with asyncio.timeout(205):
+        async with asyncio.timeout(325):
             async for event in runner.run_async(
                 user_id="test", session_id=session.id,
                 new_message=Content(role="user", parts=[Part(text="Fasse in 2 Punkten zusammen: " + SOURCE)]),
             ):
                 if event.content:
+                    called_tools.extend(p.function_call.name for p in event.content.parts or [] if p.function_call)
                     text = "".join(p.text for p in event.content.parts or [] if p.text)
                     if text and event.is_final_response():
                         authors.append(event.author)
                         print(event.author + ": " + text, flush=True)
-        assert "summary_writer" in authors and "external_critic" in authors, authors
-        print("Sequential summary -> external A2A review OK", flush=True)
+        assert not set(called_tools) & {"search_knowledge", "search_web", "search_publications", "load_memory"}, called_tools
+        assert authors == ["research_analyst", "summary_writer", "external_critic", "final_editor"], authors
+        print("Four-role research -> draft -> external A2A review -> final revision OK", flush=True)
     finally:
         await literature_tools.close()
 

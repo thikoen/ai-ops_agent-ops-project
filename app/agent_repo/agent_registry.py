@@ -16,7 +16,7 @@ AGENT_REGISTRY: dict[str, dict] = {
     "summarizer_agent": {
         "agent": summarizer_agent,
         "label": "Summarizer Team",
-        "description": "Research and summarization followed by an external A2A quality review.",
+        "description": "Four agents: research, drafting, external A2A critique and final revision.",
         "icon": "📝",
         "supports_uploads": True,
         "has_artifacts": True,
