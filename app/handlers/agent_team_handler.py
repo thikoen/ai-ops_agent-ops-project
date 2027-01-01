@@ -130,7 +130,6 @@ class AgentTeamHandler:
                 user_id=session.user_id,
                 event_count=len(session.events),
                 state_keys=list(session.state.keys()),
-                state=session.state,
                 last_update_time=session.last_update_time,
             )
         except Exception:

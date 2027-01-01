@@ -91,6 +91,11 @@ class CritiqueStep(BaseAgent):
             headers["Authorization"] = "Bearer " + os.environ["CRITIC_HF_TOKEN"]
         try:
             async with asyncio.timeout(100):
+                if audience := os.getenv("CRITIC_AUDIENCE"):
+                    from google.auth.transport.requests import Request
+                    from google.oauth2.id_token import fetch_id_token
+                    token = await asyncio.to_thread(fetch_id_token, Request(), audience)
+                    headers["X-Serverless-Authorization"] = "Bearer " + token
                 parts = await build_review_parts(ctx, summary)
                 async with httpx.AsyncClient(headers=headers, timeout=90) as client:
                     remote = RemoteA2aAgent(

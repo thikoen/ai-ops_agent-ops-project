@@ -1,0 +1,15 @@
+*
+!agentic_ai_main.py
+!uv.lock
+!pyproject.toml
+!app/
+!app/**
+!deploy/
+!deploy/Dockerfile
+!deploy/cloudbuild.yaml
+**/__pycache__/**
+**/*.pyc
+**/.env*
+**/*.key
+**/*.pem
+**/*credentials*.json

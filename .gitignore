@@ -222,3 +222,7 @@ tmp/
 temp/
 *.log
 *.pid
+
+.adk/
+*.evalset_result.json
+*.evalset_result.jsonl
